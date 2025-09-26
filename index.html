@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>ZeroG Lite – Foto Gravidade Zero</title>
+<style>
+  html,body{margin:0;height:100%;background:#060814;color:#fff;font-family:system-ui,Segoe UI,Roboto,Arial}
+  .wrap{max-width:920px;margin:0 auto;padding:16px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+  h1{font-size:18px;margin:0}
+  .btn{background:#11ccef;color:#000;border:0;border-radius:14px;padding:10px 14px;font-weight:700;cursor:pointer}
+  .btn.ghost{background:rgba(255,255,255,.12);color:#fff}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .grid{display:grid;grid-template-columns:1fr;gap:14px}
+  @media(min-width:1000px){ .grid{grid-template-columns:2fr 1fr;}}
+  .stage{position:relative;aspect-ratio:9/16;background:#000;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,.12)}
+  video{height:110%;transform-origin:center center}
+  .layer{position:absolute;inset:0}
+  .count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:96px;font-weight:900;text-shadow:0 4px 24px rgba(0,0,0,.6)}
+  .flash{position:absolute;inset:0;background:#fff;opacity:.8}
+  .panel{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px}
+  .row{margin-bottom:10px}
+  label{font-size:12px;opacity:.8;display:block;margin-bottom:6px}
+  input[type="range"],input[type="text"]{width:100%}
+  .footer{font-size:12px;opacity:.7;margin-top:6px}
+  .badge{position:absolute;left:12px;bottom:12px;background:rgba(0,0,0,.5);padding:6px 10px;border-radius:10px;font-weight:700}
+  canvas{display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>ZeroG Lite — Foto Gravidade Zero</h1>
+    <div style="display:flex;gap:8px">
+      <button id="btnCam" class="btn ghost">Trocar câmara</button>
+      <button id="btnRotate" class="btn ghost">Rotação 90°</button>
+      <button id="btnShoot" class="btn">Capturar</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div>
+      <div class="stage" id="stage">
+        <canvas id="bg" class="layer"></canvas>
+        <div class="layer" style="display:flex;align-items:center;justify-content:center">
+          <video id="video" playsinline muted></video>
+        </div>
+        <canvas id="tunnel" class="layer"></canvas>
+        <div id="count" class="count" style="display:none">3</div>
+        <div id="flash" class="flash" style="display:none"></div>
+        <div class="badge" id="badge">TÚNEL ESTELAR – FORUM VISEU</div>
+      </div>
+      <div class="footer">Dica: roda 90° e pede à pessoa para “deitar-se” na parede (na verdade é o piso). Exporta PNG 9:16.</div>
+    </div>
+
+    <div class="panel">
+      <div class="row">
+        <label>Texto do rodapé</label>
+        <input id="txt" type="text" value="TÚNEL ESTELAR – FORUM VISEU"/>
+      </div>
+      <div class="row">
+        <label>Intensidade do túnel</label>
+        <input id="intensity" type="range" min="0" max="1" step="0.01" value="0.85"/>
+      </div>
+      <div class="row">
+        <label><input id="chkStars" type="checkbox" checked/> Estrelas</label>
+        <label><input id="chkSnow" type="checkbox" checked/> Neve</label>
+      </div>
+      <div class="row">
+        <label>Contagem (segundos)</label>
+        <input id="secs" type="range" min="1" max="10" step="1" value="3"/>
+      </div>
+      <div class="row">
+        <button class="btn" id="btnDownload">Exportar PNG (1440×2560)</button>
+      </div>
+      <div class="footer">Nota: a câmara só funciona em HTTPS ou em localhost.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let facing = 'user';
+let rotated = false;
+const video = document.getElementById('video');
+const btnCam = document.getElementById('btnCam');
+const btnRotate = document.getElementById('btnRotate');
+const btnShoot = document.getElementById('btnShoot');
+const countEl = document.getElementById('count');
+const flashEl = document.getElementById('flash');
+const txt = document.getElementById('txt');
+const badge = document.getElementById('badge');
+const intensity = document.getElementById('intensity');
+const chkStars = document.getElementById('chkStars');
+const chkSnow = document.getElementById('chkSnow');
+const dl = document.getElementById('btnDownload');
+const stage = document.getElementById('stage');
+
+// Canvas layers
+const bg = document.getElementById('bg');
+const tun = document.getElementById('tunnel');
+
+function fitCanvases(){
+  const r = stage.getBoundingClientRect();
+  [bg, tun].forEach(c => { c.width = r.width * devicePixelRatio; c.height = r.height * devicePixelRatio; c.style.width = r.width+'px'; c.style.height = r.height+'px'; });
+}
+addEventListener('resize', fitCanvases);
+
+async function start(){
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio:false });
+    video.srcObject = stream; await video.play();
+  }catch(e){ alert('Não foi possível aceder à câmara. Usa HTTPS e aceita as permissões.'); console.error(e); }
+}
+start();
+
+btnCam.onclick = async () => {
+  facing = (facing === 'user') ? 'environment' : 'user';
+  const tracks = (video.srcObject && video.srcObject.getTracks) ? video.srcObject.getTracks() : [];
+  tracks.forEach(t => t.stop());
+  await start();
+};
+
+btnRotate.onclick = () => {
+  rotated = !rotated;
+  video.style.transform = 'rotate(' + (rotated ? 90 : 0) + 'deg)';
+};
+
+txt.addEventListener('input', () => { badge.textContent = txt.value; });
+
+// BG stars + snow
+function loopBG(){
+  const ctx = bg.getContext('2d');
+  ctx.clearRect(0,0,bg.width,bg.height);
+  // gradient
+  const g = ctx.createLinearGradient(0,0,0,bg.height);
+  g.addColorStop(0,'#0b0f1d'); g.addColorStop(1,'#0d1228');
+  ctx.fillStyle = g; ctx.fillRect(0,0,bg.width,bg.height);
+  if (chkStars.checked){
+    for (let i=0;i<150;i++){ const x=(i*997)%bg.width, y=(i*563)%bg.height, s=(i%3)+1;
+      ctx.fillStyle='rgba(255,255,255,'+(0.25+(i%5)/10)+')'; ctx.fillRect(x,y,s,s);
+    }
+  }
+  requestAnimationFrame(loopBG);
+}
+loopBG();
+
+// Tunnel overlay (procedural)
+function drawTunnel(){
+  const ctx = tun.getContext('2d');
+  ctx.clearRect(0,0,tun.width,tun.height);
+  const W = tun.width, H = tun.height;
+  const arches = 14;
+  for (let i=0;i<arches;i++){
+    const t = i/(arches-1);
+    const w = W*0.95 - t*(W*0.72);
+    const h = H*0.58 - t*(H*0.48);
+    const y = H*0.60 - t*(H*0.46);
+    ctx.lineWidth = 2 * devicePixelRatio;
+    ctx.strokeStyle = 'rgba(120,255,255,'+(0.78*parseFloat(intensity.value))+')';
+    ctx.beginPath(); ctx.ellipse(W/2, y, w/2, h, 0, Math.PI, 0); ctx.stroke();
+    ctx.lineWidth = 6 * devicePixelRatio;
+    ctx.strokeStyle = 'rgba(60,180,255,'+(0.22*parseFloat(intensity.value))+')';
+    ctx.beginPath(); ctx.ellipse(W/2, y, w/2+12, h+12, 0, Math.PI, 0); ctx.stroke();
+  }
+  requestAnimationFrame(drawTunnel);
+}
+drawTunnel();
+
+// Countdown helper
+function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
+
+btnShoot.onclick = async () => {
+  let secs = parseInt(document.getElementById('secs').value,10);
+  for (let c=secs;c>=1;c--){ countEl.style.display='flex'; countEl.textContent=c; await sleep(1000); }
+  countEl.style.display='none';
+  flashEl.style.display='block'; setTimeout(()=>flashEl.style.display='none',160);
+};
+
+// Export high-res 9:16
+dl.onclick = async () => {
+  const W = 1440, H = 2560;
+  const canvas = document.createElement('canvas'); canvas.width=W; canvas.height=H; const ctx = canvas.getContext('2d');
+  // BG
+  const g = ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#0b0f1d'); g.addColorStop(1,'#0d1228'); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  // Stars
+  if (chkStars.checked){ for (let i=0;i<900;i++){ const x=Math.random()*W, y=Math.random()*H, s=Math.random()*2+0.5, a=0.3+Math.random()*0.7; ctx.fillStyle='rgba(255,255,255,'+a+')'; ctx.fillRect(x,y,s,s);} }
+  // Video cover -> temp square -> rotate
+  const v = video;
+  if (!v.videoWidth){ alert('Vídeo não pronto. Aguarda 1–2s.'); return; }
+  const tvw=1600, tvh=1600; const temp=document.createElement('canvas'); temp.width=tvw; temp.height=tvh; const tctx=temp.getContext('2d');
+  const scale=Math.max(tvw/v.videoWidth, tvh/v.videoHeight);
+  const dw=v.videoWidth*scale, dh=v.videoHeight*scale;
+  tctx.drawImage(v, (tvw-dw)/2, (tvh-dh)/2, dw, dh);
+  ctx.save(); ctx.translate(W/2, H*0.56); ctx.rotate((rotated?90:0)*Math.PI/180); ctx.drawImage(temp, -tvw/2, -tvh/2, tvw, tvh); ctx.restore();
+  // Tunnel
+  const arches=14; const inten=parseFloat(intensity.value);
+  for (let i=0;i<arches;i++){ const t=i/(arches-1), w=1400 - t*1100, h=900 - t*750, y=H*0.60 - t*900;
+    ctx.lineWidth=8; ctx.strokeStyle='rgba(120,255,255,'+(0.78*inten)+')'; ctx.beginPath(); ctx.ellipse(W/2, y, w/2, h, 0, Math.PI, 0); ctx.stroke();
+    ctx.lineWidth=24; ctx.strokeStyle='rgba(60,180,255,'+(0.22*inten)+')'; ctx.beginPath(); ctx.ellipse(W/2, y, w/2+18, h+18, 0, Math.PI, 0); ctx.stroke();
+  }
+  // Snow
+  if (chkSnow.checked){ ctx.strokeStyle='rgba(220,240,255,0.9)'; ctx.lineWidth=2; for (let i=0;i<900;i++){ const x=Math.random()*W, y=Math.random()*H*0.85; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+16,y+4); ctx.stroke(); } }
+  // Footer
+  ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(0,H-140,W,140);
+  ctx.fillStyle='#fff'; ctx.font='bold 48px sans-serif'; ctx.textAlign='center'; ctx.fillText(txt.value||'TÚNEL ESTELAR – FORUM VISEU', W/2, H-55);
+  // Download
+  const url = canvas.toDataURL('image/png');
+  const a=document.createElement('a'); a.href=url; a.download='ZeroG_Lite_9x16.png'; a.click();
+};
+
+// Initial sizing
+fitCanvases();
+</script>
+</body>
+</html>
